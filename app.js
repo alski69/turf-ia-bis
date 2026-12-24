@@ -271,6 +271,7 @@ function chainLine(c, mine) {
 const rt = x => x && x.n ? `${x.top3}/${x.n} dans les 3` : "jamais";
 const lg = x => x.gap_L == null || x.gap_L === 0 ? "écart inconnu" : x.capped ? "plus de 6 L" : `${Math.abs(x.gap_L).toLocaleString("fr-FR")} L`;
 const HIPPO = {ok: ["ok", "✔", "même hippodrome"], vincennes: ["ok", "✔", "Vincennes"], "équivalent": ["fav", "≈", "piste comparable"], aucune: ["ko", "✖", "aucune référence"]};
+const sens = x => x.ahead ? '<span class="ok">devant</span>' : x.ahead === false ? '<span class="ko">derrière</span>' : '<span class="mut">partagé avec</span>';
 function expertSynth(e) {
   const sy = e.synthesis;
   if (!sy) return "";
@@ -287,6 +288,16 @@ function expertSynth(e) {
     <table class="synth-t"><tr><th>Favori</th><th title="distance ±300 m">Dist.</th><th title="même surface">Surf.</th><th title="hippodrome">Hipp.</th><th title="jockey / entraîneur">Hum.</th><th title="lignes gagnées / perdues">Lignes</th><th>Tournoi</th></tr>${rows}</table>
     <div class="podium">${pod}</div></div>`;
 }
+// tous les chevaux qui ont battu le favori, avec leur rang dans le tournoi : toujours visibles
+function expertChallengers(e) {
+  const c = e.challengers, f = e.favorites[0];
+  if (!c || !f) return "";
+  const who = e.source === "model" ? "notre n°1" : e.source === "mine" ? "ton 1er favori" : "le favori";
+  return `<div class="synth"><b>Ont battu ${who}</b> <span class="mut">(<span class="num">${f.num}</span> ${esc(f.name)})</span>
+    ${c.length ? c.map(x => `<div class="pk"><b>${ordn(x.rank)}</b> <span class="num">${x.num}</span> <b>${esc(x.name)}</b>${x.odds ? ` <span class="cote">${cote(x.odds)}</span>` : ""}
+      <span class="mut">${x.line === "directe" ? "✔ en direct" : "↪ indirectement"}${x.fav ? " · aussi favori" : ""} · ${x.duels_won}/${x.duels} duels</span></div>`).join("")
+      + '<div class="mut">Classés selon leur place dans le tournoi, où chacun affronte tous les partants.</div>' : '<div class="mut">Aucun partant.</div>'}</div>`;
+}
 function expertBlock(r, full) {
   const e = r.expert;
   if (!e || e.error || !e.ranking) return "";
@@ -296,15 +307,15 @@ function expertBlock(r, full) {
     const h = HIPPO[f.reference.coherence] || HIPPO.aucune, R = f.reference;
     const ref = R.same_track.n ? R.same_track : R.vincennes && R.vincennes.n ? R.vincennes : R.equivalent;
     const ls = f.line_summary || {direct: [], indirect: []};
-    const dl = ls.direct.slice(0, 6).map(x => `<div class="mut">• ${x.ahead ? '<span class="ok">devant</span>' : '<span class="ko">derrière</span>'} <span class="num">${x.vs}</span> ${esc(x.vs_name)} ${x.gap_L ? "de " : ""}${lg(x)} <span class="mut">(${x.gap_L ? "écart ramené à aujourd'hui · " : ""}${esc(x.last.date)} ${esc(x.last.hippodrome || "")} ${x.last.dist || ""} m${x.n > 1 ? ` · ${x.n} rencontres` : ""})</span></div>`).join("");
-    const il = ls.indirect.slice(0, 4).map(x => `<div class="mut">• ${x.ahead ? '<span class="ok">devant</span>' : '<span class="ko">derrière</span>'} <span class="num">${x.vs}</span> ${esc(x.vs_name)} via ${esc(x.via || "?")} <span class="mut">(indirecte : sens seulement)</span></div>`).join("");
+    const dl = ls.direct.slice(0, 6).map(x => `<div class="mut">• ${sens(x)} <span class="num">${x.vs}</span> ${esc(x.vs_name)} ${x.gap_L ? "de " : ""}${lg(x)} <span class="mut">(${x.gap_L ? "écart ramené à aujourd'hui · " : ""}${esc(x.last.date)} ${esc(x.last.hippodrome || "")} ${x.last.dist || ""} m${x.n > 1 ? ` · ${x.n} rencontres` : ""})</span></div>`).join("");
+    const il = ls.indirect.slice(0, 4).map(x => `<div class="mut">• ${sens(x)} <span class="num">${x.vs}</span> ${esc(x.vs_name)} via ${esc(x.via || "?")} <span class="mut">(indirecte : sens seulement)</span></div>`).join("");
     return `<div class="pk">${e.source === "model" ? `Notre ${f.fav_rank}ᵉ` : `${f.fav_rank}ᵉ favori`} <span class="num">${f.num}</span> <b>${esc(f.name)}</b>${f.odds ? ` <span class="cote">${cote(f.odds)}</span>` : ""}
       <div class="mut"><b>Cohérence</b> : distance ±300 m ${R.checks.distance ? "✔" : "✖"} · surface ${R.checks.surface == null ? "inconnue" : R.checks.surface ? "✔" : "✖"} · <span class="${h[0]}">${h[2]}</span> · ${rt(ref)}${ref.best ? `, meilleure place ${ordn(ref.best)}` : ""}${f.warning ? ` · <span class="ko">${esc(f.warning)}</span>` : ""}</div>
       <div class="mut"><b>Humain</b> : avec ${esc(f.human.jockey || "?")} ${rt(f.human.tandem)} · jockey/entraîneur ${esc(f.human.trainer || "?")} (12 mois) ${rt(f.human.jockey_trainer)}${f.human.habit != null ? ` (${Math.round(100 * f.human.habit)}% des montes de l'écurie)` : ""} · jockey 90 j ${rt(f.human.jockey90)}</div>
       <div class="mut"><b>Lignes</b> : ${ls.direct.length || ls.indirect.length ? "" : "aucune ligne avec les autres partants"}</div>${dl}${il}
       <div class="mut"><b>Tournoi</b> : ${f.duels_won}/${f.duels} duels gagnés</div></div>`;
   }).join("") + `<details><summary>Classement complet du tournoi</summary>${e.ranking.map((x, i) => `<div class="mut">${i + 1}. <span class="num">${x.num}</span> ${esc(x.name)} · ${pct(x.p)}${x.fav ? " · favori" : ""}</div>`).join("")}</details>`;
-  html += expertSynth(e);
+  html += expertSynth(e) + expertChallengers(e);
   if (full) html += `<div class="mut" style="margin-top:4px">Bloc séparé : notre pronostic n'est pas modifié. Trot : écarts convertis en longueurs (≈ 0,18 s par longueur).</div>`;
   return html + "</div>";
 }
