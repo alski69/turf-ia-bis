@@ -6,7 +6,13 @@ const LABEL = {PLAT:"Plat", ATTELE:"Trot attelé", MONTE:"Trot monté", OBSTACLE
 let state = {tab: "REUNIONS", index: null, stats: null, learning: null};
 
 // copie « bis » : lit les données publiées par l'application principale (lecture seule)
+// Courses marquées « alt_bis » : la bis garde l'ancien calcul (même hippodrome), publié à part. Indisponible : données principales.
 async function j(path) {
+  const main = await fetchJson(path);
+  if (main && main.alt_bis && path.startsWith("data/races/")) return await fetchJson(path.replace("data/", "data/bis/")) || main;
+  return main;
+}
+async function fetchJson(path) {
   if (path.startsWith("data/")) path = "../turf-ia-/" + path;
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);      // jamais d'attente infinie
   try { const r = await fetch(path, {cache: "no-cache", signal: ctl.signal}); if (!r.ok) throw 0; return await r.json(); }
