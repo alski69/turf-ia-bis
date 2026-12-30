@@ -370,6 +370,7 @@ function watchBlock(r) {
 }
 // ------------------------------------------------------------------ cheval + jockey sur cet hippodrome (case à part : n'entre pas dans le pronostic)
 function trackBlock(r) {
+  r = sansReferres(r);
   const c = r.combos;
   if (!c || c.status !== "ok" || !c.track) return "";
   const who = r.discipline === "ATTELE" ? "driver" : "jockey";
@@ -405,7 +406,16 @@ function ferrureLine(d, disc) {
     : off ? ["p1", `${today}${avant.length ? " : comme la dernière fois" : ""}`] : ["p0", "ferré"];
   return `<div><span class="pct ${cls}">${txt}</span>${hist}</div>`;
 }
+// trot : déferré à sa dernière course et ferré aujourd'hui -> retiré des cases jockey / entraîneur / cheval (le pronostic ne change pas)
+const referreAujourdhui = d => TROT.includes(d.disc) && d.shoes === "FERRE" && ["D4", "DA", "DP", "DA_PP", "DP_PA"].includes((d.ferrure_avant || [])[0]);
+function sansReferres(r) {
+  const out = new Set((r.runners || []).filter(d => referreAujourdhui({...d, disc: r.discipline})).map(d => d.num));
+  if (!out.size) return r;
+  const garde = l => (l || []).filter(e => !out.has(e.num));
+  return {...r, runners: garde(r.runners), combos: r.combos && {...r.combos, track: r.combos.track && garde(r.combos.track), top3: garde(r.combos.top3), duos: garde(r.combos.duos)}};
+}
 function assocBlock(r) {
+  r = sansReferres(r);
   const l = (r.runners || []).filter(d => d.synthese && d.synthese.text).slice().sort((a, b) => (b.assoc_note ?? -1) - (a.assoc_note ?? -1));
   if (!l.length) return "";
   const who = r.discipline === "ATTELE" ? "driver" : "jockey";
@@ -416,6 +426,7 @@ function assocBlock(r) {
 }
 // ------------------------------------------------------------------ repères cheval × jockey × entraîneur × hippodrome (info seulement : n'entre pas dans le pronostic)
 function comboBlock(r) {
+  r = sansReferres(r);
   const c = r.combos;
   if (!c || c.status !== "ok" || !((c.top3 || []).length || (c.duos || []).length)) return "";
   const dfr = d => d ? d.split("-").reverse().join("/") : "";
