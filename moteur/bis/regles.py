@@ -8,12 +8,12 @@ PLAT     course en PSF à Chantilly ou Deauville : PSF de Chantilly et de Deauvi
 TROT     à Vincennes : Vincennes seulement ; ailleurs : tous les hippodromes.
 OBSTACLE à Auteuil   : Auteuil seulement ;   ailleurs : tous les hippodromes.
 
-Surface inconnue : acceptée seulement sur le même hippodrome, et si cette piste n'a qu'une surface connue dans la base."""
+Surface inconnue : acceptée seulement sur le même hippodrome ; en France, il faut en plus que cette piste n'ait qu'une surface connue."""
 from __future__ import annotations
 import json, pathlib, re, unicodedata
 from collections import defaultdict
 
-_PREFIX = re.compile(r"^(PARIS|BE|GB|IRE|USA|ARG|URU|HK|BRA|AUS|JPN|UAE)-")
+_PREFIX = re.compile(r"^(PARIS|CHL|BE|GB|IRE|USA|ARG|URU|HK|BRA|AUS|JPN|UAE)-")
 _ALIAS = json.loads(pathlib.Path(__file__).with_name("hippo_alias.json").read_text(encoding="utf-8"))["alias"]
 GROUPE_PSF = ("CHANTILLY", "DEAUVILLE")
 GROUPE_HERBE = ("SAINTCLOUD", "PARISLONGCHAMP")     # pistes en herbe de Paris, lignes comparées entre elles
@@ -100,7 +100,7 @@ def filtre(conn, race):
         if cible == "PSF" and ici in GROUPE_PSF:
             return k in GROUPE_PSF and s == "PSF"
         if s is None:
-            return k == ici and mono
+            return k == ici and (mono or etrangere(race))   # étranger : la surface n'est presque jamais notée dans l'historique
         if cible == "HERBE" and not etrangere(race):
             return k == ici and s == cible
         return s == cible
