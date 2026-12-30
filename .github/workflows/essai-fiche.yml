@@ -1,0 +1,18 @@
+name: essai-fiche
+on:
+  push: {branches: [essai-fiche]}
+permissions: {contents: read}
+jobs:
+  lire:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          U=https://www.zeturf.fr/fr/course-du-jour/2026-12-30/R5C1-bjerke-prix-epic-kronos
+          for p in "" /5/infos; do
+            curl -sS -A "turf-ia/1.0 (outil personnel non commercial)" -o page.html -w "PAGE $p HTTP %{http_code} %{size_download} octets\n" "$U$p"
+            echo "tables: $(grep -c '<table' page.html || true)"
+            grep -oiE '(data-[a-z-]*(url|href|src)|href|src)="[^"]*(cheval|horse|fiche|perf|historique|infos)[^"]*"' page.html | sort -u | head -40 || true
+            grep -oE "01/12/(20)?26|2026-12-01" page.html | head || true
+            sleep 2
+          done
+          grep -v '^\s*$' page.html | grep -iE -A3 'fiche|perf|data-' | head -80 || true
