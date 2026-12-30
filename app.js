@@ -5,15 +5,9 @@ const pct = x => (100 * x).toFixed(x < 0.1 ? 1 : 0) + "%";
 const LABEL = {PLAT:"Plat", ATTELE:"Trot attelé", MONTE:"Trot monté", OBSTACLE:"Obstacle"};
 let state = {tab: "REUNIONS", index: null, stats: null, learning: null};
 
-// copie « bis » : lit les données publiées par l'application principale (lecture seule)
-// Courses marquées « alt_bis » : la bis garde l'ancien calcul (même hippodrome), publié à part. Indisponible : données principales.
-async function j(path) {
-  const main = await fetchJson(path);
-  if (main && main.alt_bis && path.startsWith("data/races/")) return await fetchJson(path.replace("data/", "data/bis/")) || main;
-  return main;
-}
+// bis indépendante : ne lit que ses propres données (data/), calculées sans les cotes
+const j = path => fetchJson(path);
 async function fetchJson(path) {
-  if (path.startsWith("data/")) path = "../turf-ia-/" + path;
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);      // jamais d'attente infinie
   try { const r = await fetch(path, {cache: "no-cache", signal: ctl.signal}); if (!r.ok) throw 0; return await r.json(); }
   catch { return null; }
@@ -67,6 +61,7 @@ window.addEventListener("unhandledrejection", e => { if ($("#app") && /^Chargeme
 function hhmm(ts) { return ts ? new Date(ts).toLocaleTimeString("fr-FR", {hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris"}) : ""; }
 // état des cotes d'une course : pronostic PROVISOIRE tant que toutes les cotes ne sont pas là ; sinon heure du dernier relevé
 function oddsState(r, nRun) {
+  return "";          // la bis n'utilise aucune cote
   if (!r || r.source === "ZETURF") return "";
   const done = r.winner || (r.runners || []).some(x => x.finish_pos);
   if (done) return "";
@@ -86,7 +81,8 @@ function withZ(r) {
   if (o) (r.runners || []).forEach(x => { x.zodds = o[x.num] ?? null; });
   return r;
 }
-const coteZ = x => x.zodds ? `<span class="cote" title="cote ZEturf">cote ${cote(x.zodds)}</span>` : '<span class="mut">cote N/C</span>';
+const coteZ = x => "";
+const coteZInutile = x => x.zodds ? `<span class="cote" title="cote ZEturf">cote ${cote(x.zodds)}</span>` : '<span class="mut">cote N/C</span>';
 function zOddsBlock(r) {
   if (!r || r.source !== "ZETURF") return "";
   const done = (r.runners || []).some(x => x.finish_pos), started = done || (r.start_ts && Date.now() >= r.start_ts);
@@ -108,8 +104,8 @@ async function loadDay(day) {
   const ix = (day && await j(`data/index-${day}.json`)) || await j("data/index.json");
   state.index = ix; state.day = ix ? ix.date : null;
   const longD = ix ? new Date(ix.date + "T12:00:00").toLocaleDateString("fr-FR", {weekday: "long", day: "numeric", month: "long"}) : "";
-  const noOdds = ix && !(ix.races || []).some(r => r.odds_count);
-  $("#date").textContent = !ix ? "" : ix.date > parisToday() ? "Pronostics de demain (provisoires : sans les cotes) · " + longD
+  const noOdds = false;
+  $("#date").textContent = !ix ? "" : ix.date > parisToday() ? "Pronostics de demain · " + longD
     : ix.date === parisToday() ? "Pronostics du jour" + (noOdds ? " (provisoires : cotes pas encore publiées)" : "") + " · " + longD : "Courses du " + longD;
   const ds = (state.days && state.days.days) || [];
   const hasTomorrow = ds.some(d => d > parisToday());
@@ -311,7 +307,7 @@ function expertChallengers(e) {
 function expertBlock(r, full) {
   const e = r.expert;
   if (!e || e.error || !e.ranking) return "";
-  const src = e.source === "model" ? r.source === "ZETURF" ? "nos 3 premiers servent de favoris" : "pas de cotes : nos 3 premiers servent de favoris" : `${e.favorites.length} favori${e.favorites.length > 1 ? "s" : ""} du marché`;
+  const src = e.source === "model" ? r.source === "ZETURF" ? "nos 3 premiers servent de favoris" : "sans cotes : nos 3 premiers servent de favoris" : `${e.favorites.length} favori${e.favorites.length > 1 ? "s" : ""} du marché`;
   let html = `<div class="vsbox exp"><b>🏇 Méthode experte <span class="mut">(${src})</span></b>`;
   if (full) html += e.favorites.map(f => {
     const h = HIPPO[f.reference.coherence] || HIPPO.aucune, R = f.reference;
@@ -545,7 +541,7 @@ async function detailImpl(id) {
       <div class="mut">${esc(r.hippodrome)} · ${dist(r.distance)} · ${LABEL[r.discipline] || ""} · ${esc(r.going || "")} ${r.start_mode && r.start_mode !== "NA" ? "· " + esc(r.start_mode.toLowerCase()) : ""}</div>
       <div class="mut">Départ ${hhmm(r.start_ts)} · Modèle ${esc(r.model && r.model.version)} · ${esc((r.model && r.model.mode) || "")} (GBM ${Math.round(((r.model && r.model.gbm_alpha) || 0) * 100)}%)</div>
       ${oddsState(r)}${zOddsBlock(r)}
-      ${r.discipline === "PLAT" ? `<div class="mut">Lignes (plat) : uniquement les courses courues à ${esc(r.hippodrome)}.</div>` : ""}
+      <div class="mut">Sans les cotes. Références : ${esc(r.regle_lignes || "")}.${r.type_obstacle ? " · " + esc(r.type_obstacle.toLowerCase()) : ""}</div>
       ${(r.long_absent || []).length ? `<div class="mut">⚠️ Longue absence (plus de 90 jours), classés normalement : ${r.long_absent.map(x => `n°${x.num} ${esc(x.name)} (${x.days} j)`).join(", ")}</div>` : ""}
       <div class="mut">Touchez un cheval pour voir sa musique, son entraîneur et ses lignes.</div></div>` + (expertBlock(r, true) ? `<div class="card">${expertBlock(r, true)}</div>` : "") + (trackBlock(r) ? `<div class="card">${trackBlock(r)}</div>` : "") + (oppBlock(r, true) ? `<div class="card">${oppBlock(r, true)}</div>` : "") + (watchBlock(r) ? `<div class="card">${watchBlock(r)}</div>` : "") + (outsiderBlock(r) ? `<div class="card">${outsiderBlock(r)}</div>` : "") + (comboBlock(r) ? `<div class="card">${comboBlock(r)}</div>` : "") +
     runners.map(x => `<div class="card runner" data-num="${x.num}" role="button" tabindex="0">
@@ -698,7 +694,7 @@ function vsDetail(v, fl) {
 // raisons du pronostic, visibles sans ouvrir la fiche : points forts (vert) et points faibles (rouge)
 const why = x => (x.pros || []).length || (x.cons || []).length
   ? `<div class="why">${(x.pros || []).length ? `<span class="ok">+ ${(x.pros || []).map(esc).join(" · ")}</span>` : ""}${(x.cons || []).length ? ` <span class="neg">− ${(x.cons || []).map(esc).join(" · ")}</span>` : ""}</div>` : "";
-const SORTS = {num: "N°", rank: "Pronostic", odds: "Cote"};
+const SORTS = {num: "N°", rank: "Pronostic"};
 async function reunionDetail(app, k) {
   const list = state.index.races.filter(r => String(r.reunion) === String(k));
   app.innerHTML = "Chargement…";
@@ -713,7 +709,7 @@ async function reunionDetail(app, k) {
   app.innerHTML = `<button class="back" id="back">← Réunions</button><h2>R${esc(k)} · ${esc(list[0]?.hippodrome || "")}</h2>
     <div class="seg">Trier les partants par : ${Object.entries(SORTS).map(([m, l]) => `<button class="${m === sm ? "on" : ""}" data-sort="${m}">${l}</button>`).join("")}</div>` +
     (full.some(r => r && (r.runners || []).some(x => x.odds)) ? '<div class="mut" style="margin:4px 2px">Cotes PMU relevées plusieurs fois par jour (heure du dernier relevé sur chaque course) · ⭐ favori du marché · ↘ cote en baisse, ↗ en hausse · N/C = pas encore publiée.</div>'
-      : list[0]?.source === "ZETURF" ? "" : '<div class="card mut">Les cotes du PMU ne sont pas encore publiées pour cette réunion : les pronostics ci-dessous sont <b>provisoires</b> (calculés sans les cotes). Ils sont recalculés automatiquement dès leur publication, plusieurs fois le jour de la course. N/C = non communiquée.</div>') +
+      : true ? "" : '<div class="card mut">Les cotes du PMU ne sont pas encore publiées pour cette réunion : les pronostics ci-dessous sont <b>provisoires</b> (calculés sans les cotes). Ils sont recalculés automatiquement dès leur publication, plusieurs fois le jour de la course. N/C = non communiquée.</div>') +
     list.map((m, i) => {
       const r = full[i];
       if (!r) return `<div class="card"><b>C${m.course} ${esc(m.name || "")}</b><div class="mut">Détail indisponible.</div></div>`;
@@ -727,7 +723,7 @@ async function reunionDetail(app, k) {
         <div class="mut">${done[0] && top[0] && done[0].num === top[0].num ? '<span class="ok">✔ notre n°1 a gagné</span>' : done[0] && top3n.includes(done[0].num) ? "le gagnant était dans notre top 3" : "le gagnant n'était pas dans notre top 3"}</div></div>`;
       const refLine = !fl ? "" : fl.ref_kind === "market"
         ? `<div class="mut">⭐ Favori du marché : <span class="num">${fl.ref_num}</span> <b>${esc(fl.ref_name || "")}</b> <span class="cote">${cote(fl.ref_odds)}</span></div>`
-        : `<div class="mut">${r.source === "ZETURF" ? "Lignes" : "Cotes pas encore publiées : lignes"} calculées face à notre n°1, <span class="num">${fl.ref_num}</span> <b>${esc(fl.ref_name || "")}</b>.</div>`;
+        : `<div class="mut">Lignes calculées face à notre n°1, <span class="num">${fl.ref_num}</span> <b>${esc(fl.ref_name || "")}</b>.</div>`;
       const tops = retainBlock(r, all, fl);
       return `<div class="card"><div class="row"><b>C${r.course}</b><span class="sp">${esc(r.name || "")}</span><span class="mut">${hhmm(r.start_ts)}</span>${done.length ? ' <span class="vs ok">terminée</span>' : ""}</div>
         <div class="mut">${dist(r.distance)} · ${LABEL[r.discipline] || ""} · ${esc(r.going || "")} · ${all.length} partants</div>
@@ -737,10 +733,10 @@ async function reunionDetail(app, k) {
         ${arrBlock}
         <div class="vsbox"><b>Notre pronostic${r.source === "ZETURF" ? " (indicatif)" : ""}</b>${pick}</div>${myFavBlock(r)}${refLine}${tops}${expertBlock(r, false)}${trackBlock(r)}${oppBlock(r, false)}${watchBlock(r)}${outsiderBlock(r)}${comboBlock(r)}
         <details class="vsbox parts" data-parts="${esc(r.race_id)}"${openParts.has(String(r.race_id)) ? " open" : ""}><summary>📋 Les partants <span class="mut">(${all.length}) · nos 5 premiers :</span>${sumNums(all.filter(x => x.rank).sort((a, b) => a.rank - b.rank).slice(0, 5), "pas encore de pronostic")}</summary>
-        <table class="partants"><tr><th>N°</th><th>Cheval · jockey · musique</th><th>Cote</th><th>Conf.</th></tr>
+        <table class="partants"><tr><th>N°</th><th>Cheval · jockey · musique</th><th>Conf.</th></tr>
         ${rs.map(x => `<tr class="rrow" data-id="${esc(r.race_id)}" data-num="${x.num}"><td><span class="num">${x.num}</span></td>
           <td><b>${esc(x.name)}</b>${favTag(x)} ${shoeMini(x, r.discipline)}${x.role ? ` <span class="pill ${x.role}">${x.role}</span>` : ""}<div class="mut">${esc(x.jockey || "")}</div>${vsChip(x, fl, r)}${why(x)}${x.shoe_change ? `<div>${shoeChange(x)}</div>` : ""}${synHtml(x)}<div class="mut mus">${esc(x.music || "")}</div></td>
-          <td class="cote">${coteTd(x)}</td><td>${(x.confidence || 0).toFixed(0)}%<div class="mut">${x.rank ? x.rank + "ᵉ" : ""}</div></td></tr>`).join("")}</table></details></div>`;
+          <td>${(x.confidence || 0).toFixed(0)}%<div class="mut">${x.rank ? x.rank + "ᵉ" : ""}</div></td></tr>`).join("")}</table></details></div>`;
     }).join("");
   $("#back").onclick = () => { state.reunion = null; state.pendingY = state.listY || 0; render(); };
   bindMyFav(app, full);

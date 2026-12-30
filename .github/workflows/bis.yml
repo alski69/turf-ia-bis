@@ -1,0 +1,36 @@
+name: bis
+on:
+  schedule:
+    - cron: "41 6-21 * * *"     # après chaque mise à jour de la base principale (heures UTC)
+  workflow_dispatch:
+permissions: {contents: write, pages: write}
+concurrency: {group: bis, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install numpy
+      - name: Copier la base principale (lecture seule)
+        run: |
+          git fetch --depth 1 https://github.com/alski69/turf-ia-.git data
+          git show FETCH_HEAD:turf.sqlite.gz | gunzip > "$RUNNER_TEMP/principale.sqlite"
+          chmod 444 "$RUNNER_TEMP/principale.sqlite"
+          git fetch --depth 1 https://github.com/alski69/turf-ia-.git shadow-stats
+          git show FETCH_HEAD:combos.sqlite.gz | gunzip > "$RUNNER_TEMP/combos.sqlite"
+      - name: Reprendre le registre de la bis
+        run: |
+          if git fetch origin bis-registre; then git show FETCH_HEAD:bis.sqlite.gz | gunzip > "$RUNNER_TEMP/bis.sqlite"; fi
+      - name: Calculer
+        run: PYTHONPATH=moteur python -m bis.publier "$RUNNER_TEMP/principale.sqlite" data "$RUNNER_TEMP/bis.sqlite" "$RUNNER_TEMP/combos.sqlite"
+      - name: Publier
+        run: |
+          git config user.name "turf-bis-bot"; git config user.email "turf-bis-bot@users.noreply.github.com"
+          git add data && (git diff --cached --quiet || (git commit -qm "données bis $(date -u +%F-%H%M)" && git push))
+          # un envoi fait avec le jeton de l'automate ne relance pas le site tout seul : on le demande
+          GH_TOKEN="${{ github.token }}" gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || echo "::warning::mise en ligne non relancée"
+          gzip -c "$RUNNER_TEMP/bis.sqlite" > "$RUNNER_TEMP/bis.sqlite.gz"
+          git worktree add --detach /tmp/reg && cd /tmp/reg && git checkout --orphan bis-registre && git rm -rf . -q
+          cp "$RUNNER_TEMP/bis.sqlite.gz" . && git add -A && git commit -qm registre && git push -f origin bis-registre
