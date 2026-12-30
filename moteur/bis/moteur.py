@@ -153,6 +153,18 @@ def analyser(conn, race_id, type_obstacle=None, base=None):
         details[r["num"]] = det
         points.append(sum(det.values()))
         qualite[r["num"]] = sum(m for c, m in bareme.items() if v.get(c) is not None) / total
+    # écartés du pronostic : déferrés ou plaqués revenus ferrés (les lignes ont été calculées avec tout le monde)
+    ecartes = [r for r in rs if valeurs[r["num"]].get("referre")]
+    if ecartes and len(rs) - len(ecartes) >= 3:
+        K = {r["num"] for r in rs if not valeurs[r["num"]].get("referre")}
+        points = [p for r, p in zip(rs, points) if r["num"] in K]
+        rs = [r for r in rs if r["num"] in K]
+        ln = {**ln, "pairs": [x for x in ln.get("pairs", []) if x["a"] in K and x["b"] in K],
+              "meetings": [x for x in ln.get("meetings", []) if x["a"] in K and x["b"] in K],
+              "chains": [x for x in ln.get("chains", []) if x["a"] in K and x["x"] in K],
+              "ratings": {n: v for n, v in ln["ratings"].items() if n in K}, "h2h": {n: v for n, v in ln["h2h"].items() if n in K}}
+    else:
+        ecartes = []
     points = np.array(points)
     p = np.exp((points - points.max()) / T); p /= p.sum()
     g = np.random.default_rng(zlib.crc32(race_id.encode())).gumbel(size=(6000, len(p)))
@@ -170,7 +182,8 @@ def analyser(conn, race_id, type_obstacle=None, base=None):
                     "rank": rang[n], "role": role, "points": round(float(points[i]), 1), "detail": details[n],
                     "pros": pros[:3], "cons": cons[:2]})
     out.sort(key=lambda d: d["rank"])
-    return {"race": race, "rows": rs, "runners": out, "lines": ln, "valeurs": valeurs}
+    return {"race": race, "rows": rs, "runners": out, "lines": ln, "valeurs": valeurs,
+            "ecartes": [{"num": r["num"], "name": r["name"]} for r in ecartes]}
 
 
 def _meme_etat(x, race):
@@ -187,12 +200,11 @@ def _note_terrain(going):
 
 
 def _referre(conn, r, jour):
-    """1 si le cheval était déferré à sa dernière course connue et court ferré aujourd'hui."""
+    """1 si le cheval était déferré ou plaqué (n'importe quels pieds) à sa dernière course connue et court ferré aujourd'hui."""
     last = conn.execute("""SELECT shoes FROM runners JOIN races USING(race_id) WHERE horse_key=? AND date<?
         AND runners.status='PARTANT' AND shoes IS NOT NULL AND (COALESCE(races.source,'')<>'ZETURF' OR shoes_raw IS NOT NULL)
         ORDER BY date DESC LIMIT 1""", (r["horse_key"], jour)).fetchone()
-    sh = r.get("shoes")
-    return 1.0 if last and sh and shoes.d_part(last["shoes"]) != "FERRE" and shoes.d_part(sh) == "FERRE" else 0.0
+    return 1.0 if last and r.get("shoes") == "FERRE" and last["shoes"] != "FERRE" else 0.0
 
 
 def _deferrage(conn, r, jour):

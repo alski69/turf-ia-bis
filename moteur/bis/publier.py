@@ -136,7 +136,7 @@ def page_course(conn, rid, type_obstacle=None, base=None):
                                      "going", "corde", "start_mode", "prize", "start_ts", "status", "source")}
     meta.update({"regle_lignes": regles.texte_regle(race), "type_obstacle": type_obstacle,
                  "model": {"version": "bis-1", "mode": "points, sans les cotes", "gbm_alpha": 0}})
-    return {**meta, "runners": out, "combos": reps, "expert": exp, "fav_lines": {"ref_num": ref, "ref_name": names[ref], "ref_kind": "model", "ref_odds": None, **fl},
+    return {**meta, "runners": out, "ecartes": a["ecartes"], "combos": reps, "expert": exp, "fav_lines": {"ref_num": ref, "ref_name": names[ref], "ref_kind": "model", "ref_odds": None, **fl},
             "lines_by_horse": {str(n): affichage.horse_lines(n, ln, names) for n in names}, "lines": []}
 
 
