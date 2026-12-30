@@ -21,6 +21,12 @@ jobs:
           git fetch --depth 1 https://github.com/alski69/turf-ia-.git shadow-stats
           git show FETCH_HEAD:combos.sqlite.gz | gunzip > "$RUNNER_TEMP/combos.sqlite"
           if git fetch --depth 1 https://github.com/alski69/turf-ia-.git horspmu-data; then git show FETCH_HEAD:horspmu.sqlite.gz | gunzip > "$RUNNER_TEMP/horspmu.sqlite"; fi
+      - name: Ajouter aux lignes les courses étrangères déjà relevées (copie de travail seulement)
+        run: |
+          if [ -f "$RUNNER_TEMP/horspmu.sqlite" ]; then
+            cp "$RUNNER_TEMP/principale.sqlite" "$RUNNER_TEMP/lignes.sqlite" && chmod u+w "$RUNNER_TEMP/lignes.sqlite"
+            PYTHONPATH=moteur python -m bis.anciennes "$RUNNER_TEMP/lignes.sqlite" "$RUNNER_TEMP/horspmu.sqlite" && mv -f "$RUNNER_TEMP/lignes.sqlite" "$RUNNER_TEMP/principale.sqlite" || echo "::warning::anciennes courses non ajoutées"
+          fi
       - name: Reprendre le registre de la bis
         run: |
           if git fetch origin bis-registre; then git show FETCH_HEAD:bis.sqlite.gz | gunzip > "$RUNNER_TEMP/bis.sqlite"; fi
