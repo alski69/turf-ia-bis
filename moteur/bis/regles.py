@@ -2,7 +2,8 @@
 
 PLAT     course en PSF à Chantilly ou Deauville : PSF de Chantilly et de Deauville seulement ;
          course en PSF / sable ailleurs        : tous les hippodromes, même surface ;
-         course sur l'herbe en France          : même hippodrome ;
+         herbe à Saint-Cloud ou ParisLongchamp : ces deux hippodromes réunis ;
+         course sur l'herbe ailleurs en France : même hippodrome ;
          course sur l'herbe à l'étranger       : tous les hippodromes, même surface.
 TROT     à Vincennes : Vincennes seulement ; ailleurs : tous les hippodromes.
 OBSTACLE à Auteuil   : Auteuil seulement ;   ailleurs : tous les hippodromes.
@@ -15,6 +16,7 @@ from collections import defaultdict
 _PREFIX = re.compile(r"^(PARIS|BE|GB|IRE|USA|ARG|URU|HK|BRA|AUS|JPN|UAE)-")
 _ALIAS = json.loads(pathlib.Path(__file__).with_name("hippo_alias.json").read_text(encoding="utf-8"))["alias"]
 GROUPE_PSF = ("CHANTILLY", "DEAUVILLE")
+GROUPE_HERBE = ("SAINTCLOUD", "PARISLONGCHAMP")     # pistes en herbe de Paris, lignes comparées entre elles
 
 
 def hippo_key(name):
@@ -91,6 +93,8 @@ def filtre(conn, race):
 
     def ok(h):
         k, s = hippo_key(h["hippodrome"]), surface_course(conn, h)
+        if ici in GROUPE_HERBE and cible in ("HERBE", None):
+            return k in GROUPE_HERBE and s in ("HERBE", None)      # surface souvent absente de l'historique : ces pistes sont en herbe
         if cible is None:
             return k == ici
         if cible == "PSF" and ici in GROUPE_PSF:
@@ -110,6 +114,8 @@ def texte_regle(race):
     if disc == "OBSTACLE":
         return "courses d'Auteuil uniquement" if ici == "AUTEUIL" else "tous les hippodromes croisés"
     s = surface(race.get("going"), race.get("track_type"))
+    if ici in GROUPE_HERBE and s in ("HERBE", None):
+        return "herbe : Saint-Cloud et ParisLongchamp réunis"
     if s is None:
         return "surface inconnue : même hippodrome uniquement"
     if s == "PSF" and ici in GROUPE_PSF:
