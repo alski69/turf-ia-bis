@@ -86,3 +86,6 @@ main .card{overflow:hidden}
 .vsbox.cmb{background:#0b7a7512;border-left:3px solid #0b7a75}.vsbox.cmb details{margin-top:6px}.vsbox.cmb summary{cursor:pointer;font-weight:600}.vsbox.cmb .pk{margin:6px 0}
 summary .nums{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0 18px}
 .vsbox.parts summary{cursor:pointer;font-weight:600}
+
+.pct{display:inline-block;font-weight:700;border-radius:6px;padding:0 5px;margin:1px 0}
+.pct.p1{background:#1b8a4b;color:#fff}.pct.p2{background:#e8950f;color:#fff}.pct.p3{background:#b3392f;color:#fff}.pct.p0{background:#8884;color:var(--ink)}

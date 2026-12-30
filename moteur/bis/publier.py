@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import datetime as dt, json, pathlib, sqlite3, sys, urllib.request
 from zoneinfo import ZoneInfo
-from . import affichage, base3ans, moteur, music, regles, reperes, tournoi
+from . import affichage, base3ans, moteur, music, regles, reperes, tournoi, shoes
 
 PARIS = ZoneInfo("Europe/Paris")
 
@@ -90,6 +90,17 @@ def statistiques(conn, race, r, base=None, note=None):
     return " · ".join(lignes), ctx
 
 
+def ferrure(conn, race, x):
+    """(changement depuis la dernière course connue, ferrures des deux dernières courses) ; trot seulement."""
+    if race["discipline"] not in ("ATTELE", "MONTE"):
+        return None, []
+    avant = conn.execute("""SELECT shoes, shoes_raw FROM runners JOIN races USING(race_id) WHERE horse_key=? AND date<?
+        AND runners.status='PARTANT' AND shoes IS NOT NULL AND (COALESCE(races.source,'')<>'ZETURF' OR shoes_raw IS NOT NULL)
+        ORDER BY date DESC LIMIT 2""", (x["horse_key"], race["date"])).fetchall()
+    chg = shoes.change(avant[0]["shoes"], avant[0]["shoes_raw"] is not None, x.get("shoes")) if avant else None
+    return chg, [a["shoes"] for a in avant]
+
+
 def page_course(conn, rid, type_obstacle=None, base=None):
     a = moteur.analyser(conn, rid, type_obstacle, base)
     if a is None:
@@ -116,6 +127,7 @@ def page_course(conn, rid, type_obstacle=None, base=None):
     for d in out:
         note = a["valeurs"][d["num"]].get("association")
         d["assoc_note"] = None if note is None else round(10 * note, 1)
+        d["shoe_change"], d["ferrure_avant"] = ferrure(conn, race, info[d["num"]])
     try:
         reps = reperes.analyse(conn, race, rrows, out)            # mêmes cases que la principale
     except Exception as e:
@@ -142,7 +154,7 @@ def publier_jour(conn, reg, jour, out, maintenant=None, base=None):
         garde = reg.execute("SELECT avant_depart, payload FROM dernier WHERE race_id=?", (rid,)).fetchone()
         if not ouverte and garde:                       # course partie : le pronostic d'avant départ n'est plus jamais recalculé
             page, avant = json.loads(garde["payload"]), garde["avant_depart"]
-            if "combos" not in page:                    # cases d'information ajoutées depuis : pronostic et rangs inchangés
+            if "combos" not in page or any("ferrure_avant" not in d for d in page["runners"]):                    # cases d'information ajoutées depuis : pronostic et rangs inchangés
                 frais = page_course(conn, rid, types.get(rid), base)
                 if frais:
                     infos = {d["num"]: d for d in frais["runners"]}
@@ -150,7 +162,7 @@ def publier_jour(conn, reg, jour, out, maintenant=None, base=None):
                     for e in (x for v in ("track", "top3", "duos") for x in page["combos"].get(v, [])):
                         e["rank"] = next((d["rank"] for d in page["runners"] if d["num"] == e["num"]), None)     # rang du pronostic figé
                     for d in page["runners"]:
-                        for k in ("synthese", "trainer_ctx", "assoc_note"):
+                        for k in ("synthese", "trainer_ctx", "assoc_note", "shoe_change", "ferrure_avant"):
                             if d["num"] in infos:
                                 d[k] = infos[d["num"]].get(k)
         else:

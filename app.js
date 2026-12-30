@@ -389,13 +389,29 @@ function trackBlock(r) {
     <div class="mut">Placé = dans les 3 premiers. Sur 3 ans. Au trot, un cheval placé ici seulement déferré et ferré aujourd\'hui n\'est pas listé. Information à part : elle ne change pas notre pronostic.</div></details>`;
 }
 // ------------------------------------------------------------------ toutes les réussites jockey / entraîneur / cheval, partant par partant
+// pourcentage en couleur : vert ≥ 40 %, orange 25 à 39 %, rouge < 25 % ; gris sous 5 courses (trop peu pour juger)
+const pctColor = s => esc(s).replace(/sur (\d+) \((\d+) %\)/g, (m, n, p) =>
+  `sur ${n} <span class="pct ${+n < 5 ? "p0" : +p >= 40 ? "p1" : +p >= 25 ? "p2" : "p3"}">${p} %</span>`);
+// ferrure du jour face à la dernière course connue (trot)
+function ferrureLine(d, disc) {
+  if (!TROT.includes(disc)) return "";
+  if (!d.shoes) return '<div><span class="pct p0">Ferrure du jour inconnue</span></div>';
+  const c = d.shoe_change, avant = d.ferrure_avant || [], off = d.shoes !== "FERRE";
+  const hist = avant.length ? ` <span class="mut">(dernières courses : ${avant.map(s => SHOE_LBL[s] || esc(s)).join(", puis ")})</span>` : ' <span class="mut">(courses précédentes inconnues)</span>';
+  const today = SHOE_LBL[d.shoes] || esc(d.shoes);
+  const [cls, txt] = c && c.kind === "REFERRE" ? ["p3", `🔺 ${today} : moins allégé que la dernière fois`]
+    : c && c.kind === "DEFERRE" ? ["p1", `✅ ${today} : plus allégé que la dernière fois`]
+    : c ? ["p2", `${today} : ferrure modifiée`]
+    : off ? ["p1", `${today}${avant.length ? " : comme la dernière fois" : ""}`] : ["p0", "ferré"];
+  return `<div><span class="pct ${cls}">${txt}</span>${hist}</div>`;
+}
 function assocBlock(r) {
   const l = (r.runners || []).filter(d => d.synthese && d.synthese.text).slice().sort((a, b) => (b.assoc_note ?? -1) - (a.assoc_note ?? -1));
   if (!l.length) return "";
   const who = r.discipline === "ATTELE" ? "driver" : "jockey";
   const n = v => v == null ? "—" : String(v).replace(".", ",");
-  const rows = l.map(d => `<div class="pk"><span class="num">${d.num}</span> <b>${esc(d.name)}</b> <span class="mut">note ${n(d.assoc_note)}/10 · notre ${d.rank}ᵉ</span>
-    ${d.synthese.text.split(" · ").filter(s => !s.startsWith("Note ")).map(s => `<div class="mut">${esc(s.replace(/Jockey/g, who === "driver" ? "Driver" : "Jockey").replace(/jockey/g, who))}</div>`).join("")}</div>`).join("");
+  const rows = l.map(d => `<div class="pk"><span class="num">${d.num}</span> <b>${esc(d.name)}</b> <span class="mut">note ${n(d.assoc_note)}/10 · notre ${d.rank}ᵉ</span>${ferrureLine(d, r.discipline)}
+    ${d.synthese.text.split(" · ").filter(s => !s.startsWith("Note ")).map(s => `<div class="mut">${pctColor(s.replace(/Jockey/g, who === "driver" ? "Driver" : "Jockey").replace(/jockey/g, who))}</div>`).join("")}</div>`).join("");
   return `<details class="vsbox cmb"><summary>📊 Réussites ${who} · entraîneur · cheval <span class="mut">(tous les partants)</span></summary>${rows}</details>`;
 }
 // ------------------------------------------------------------------ repères cheval × jockey × entraîneur × hippodrome (info seulement : n'entre pas dans le pronostic)
