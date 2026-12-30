@@ -39,8 +39,20 @@ def _name(name):
         first, second = words[-1], (words[1][0] if len(words) > 2 else "")
     return words[0], first, second
 
+def _abrege_et_complet(court, long):
+    """« Ramirez Nic. » = « Nicolas Alejandro Ramirez Munoz » : noms puis prénom abrégé d'un côté, prénoms puis noms en entier de l'autre.
+    Le 1er prénom doit commencer par l'abréviation (3 lettres au moins) et les noms doivent se suivre après lui."""
+    mots = lambda v: unicodedata.normalize("NFKD", str(v or "")).encode("ascii", "ignore").decode().upper().split()
+    c, l = mots(court), mots(long)
+    if len(c) < 2 or len(l) < 2 or not c[-1].endswith(".") or len(c[-1]) < 4 or any("." in m for m in c[:-1] + l):
+        return False
+    noms = c[:-1]
+    return l[0].startswith(c[-1][:-1]) and any(l[i:i + len(noms)] == noms for i in range(1, len(l)))
+
 def same_driver(a, b):
     """Même driver/jockey malgré les deux écritures. Exige le même nom ET la même initiale du prénom ; sinon non (jamais de rapprochement au doute)."""
+    if _abrege_et_complet(a, b) or _abrege_et_complet(b, a):
+        return True
     x, y = _name(a), _name(b)
     if not x or not y or x[0] != y[0] or not x[1] or x[1] != y[1]:
         return False
