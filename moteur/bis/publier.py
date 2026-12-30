@@ -1,8 +1,9 @@
 """Publie les pronostics de la bis dans data/. La base principale est ouverte en lecture seule ; la bis a son propre registre."""
 from __future__ import annotations
+import os
 import datetime as dt, json, pathlib, sqlite3, sys, urllib.request
 from zoneinfo import ZoneInfo
-from . import affichage, base3ans, moteur, music, regles, tournoi
+from . import affichage, base3ans, moteur, music, regles, reperes, tournoi
 
 PARIS = ZoneInfo("Europe/Paris")
 
@@ -66,7 +67,7 @@ def statistiques(conn, race, r, base=None, note=None):
         lignes.append("Jockey seul (3 ans) : " + base3ans.texte_stats(seul_j) if seul_j is not None
                       else "Jockey 90 j : " + txt(q("jockey=? AND discipline=? AND date>=?", (j, disc, depuis(90)))))
     if ensemble is not None:
-        sur_place = [x for x in ensemble if x[4] == regles.hippo_key(race.get("hippodrome"))]
+        sur_place = [x for x in ensemble if regles.hippo_key(x[4]) == regles.hippo_key(race.get("hippodrome"))]
         lignes.append("Cheval + jockey sur cet hippodrome : " + (base3ans.texte_jockey_cheval(sur_place) if sur_place else "jamais ensemble ici"))
     if d3 is not None:
         lignes.append("Jockey/entraîneur (3 ans) : " + ("jamais ensemble" if not d3[0] else
@@ -112,11 +113,18 @@ def page_course(conn, rid, type_obstacle=None, base=None):
         exp = tournoi.analyse(conn, race, rrows, out, ln)          # sans cotes : le tournoi part des 3 premiers de la bis
     except Exception as e:
         exp = {"error": str(e)}
+    for d in out:
+        note = a["valeurs"][d["num"]].get("association")
+        d["assoc_note"] = None if note is None else round(10 * note, 1)
+    try:
+        reps = reperes.analyse(conn, race, rrows, out)            # mêmes cases que la principale
+    except Exception as e:
+        reps = {"status": "erreur", "error": str(e)}
     meta = {k: race.get(k) for k in ("race_id", "date", "reunion", "course", "hippodrome", "name", "discipline", "distance", "track_type",
                                      "going", "corde", "start_mode", "prize", "start_ts", "status", "source")}
     meta.update({"regle_lignes": regles.texte_regle(race), "type_obstacle": type_obstacle,
                  "model": {"version": "bis-1", "mode": "points, sans les cotes", "gbm_alpha": 0}})
-    return {**meta, "runners": out, "expert": exp, "fav_lines": {"ref_num": ref, "ref_name": names[ref], "ref_kind": "model", "ref_odds": None, **fl},
+    return {**meta, "runners": out, "combos": reps, "expert": exp, "fav_lines": {"ref_num": ref, "ref_name": names[ref], "ref_kind": "model", "ref_odds": None, **fl},
             "lines_by_horse": {str(n): affichage.horse_lines(n, ln, names) for n in names}, "lines": []}
 
 
@@ -134,6 +142,17 @@ def publier_jour(conn, reg, jour, out, maintenant=None, base=None):
         garde = reg.execute("SELECT avant_depart, payload FROM dernier WHERE race_id=?", (rid,)).fetchone()
         if not ouverte and garde:                       # course partie : le pronostic d'avant départ n'est plus jamais recalculé
             page, avant = json.loads(garde["payload"]), garde["avant_depart"]
+            if "combos" not in page:                    # cases d'information ajoutées depuis : pronostic et rangs inchangés
+                frais = page_course(conn, rid, types.get(rid), base)
+                if frais:
+                    infos = {d["num"]: d for d in frais["runners"]}
+                    page["combos"] = frais["combos"]
+                    for e in (x for v in ("track", "top3", "duos") for x in page["combos"].get(v, [])):
+                        e["rank"] = next((d["rank"] for d in page["runners"] if d["num"] == e["num"]), None)     # rang du pronostic figé
+                    for d in page["runners"]:
+                        for k in ("synthese", "trainer_ctx", "assoc_note"):
+                            if d["num"] in infos:
+                                d[k] = infos[d["num"]].get(k)
         else:
             page, avant = page_course(conn, rid, types.get(rid), base), int(ouverte)
             if page is None:
@@ -194,6 +213,8 @@ def memoire(conn, reg, out):
 
 def main(principale, out="data", chemin_registre="bis.sqlite", trois_ans=None):
     conn, reg, out = ouvrir_principale(principale), registre(chemin_registre), pathlib.Path(out)
+    if trois_ans:
+        os.environ["TURF_COMBOS"] = str(trois_ans)
     base = base3ans.ouvrir(trois_ans)
     if not base:
         print({"base_3_ans": "absente"})

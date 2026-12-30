@@ -115,7 +115,7 @@ def analyser(conn, race_id, type_obstacle=None, base=None):
             s = base3ans.seul(base, disc, qui, nom, jour)
             if s is not None:
                 v[cle] = _borne(shrunk(s[2], s[0], 0.27, 15) / 0.6) if s[0] else None
-        sur_place = [x for x in ensemble or [] if x[4] == ici and not x[3]]
+        sur_place = [x for x in ensemble or [] if regles.hippo_key(x[4]) == ici and not x[3]]
         if ensemble is None and j:
             sur_place = [[None, q["finish_pos"]] for q in conn.execute("""SELECT finish_pos FROM runners JOIN races USING(race_id)
                 WHERE horse_key=? AND jockey=? AND hippodrome=? AND date<? AND finish_pos IS NOT NULL""", (k, j, race.get("hippodrome"), jour))]
@@ -127,7 +127,7 @@ def analyser(conn, race_id, type_obstacle=None, base=None):
             AND discipline=? AND ABS(distance-?)<=? AND finish_pos IS NOT NULL AND hippodrome=?""",
                             (k, j, jour, disc, D, TOL, race.get("hippodrome"))).fetchone()["m"] if j else None
         for x in ensemble or []:
-            if x[4] == regles.hippo_key(race.get("hippodrome")) and not x[3] and x[1] and x[2] and abs(x[2] - D) <= TOL:
+            if regles.hippo_key(x[4]) == ici and not x[3] and x[1] and x[2] and abs(x[2] - D) <= TOL:
                 best = min(best or x[1], x[1])
         v["parcours_jockey"] = 1.0 if best and best <= 3 else 0.5 if best and best <= 5 else 0.0
         v["deferrage"] = _deferrage(conn, r, jour) if trot else 0.0

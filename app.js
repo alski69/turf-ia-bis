@@ -388,6 +388,16 @@ function trackBlock(r) {
     ${rows || `<div class="mut">Aucun partant n'a déjà été placé ici avec son ${who} du jour.</div>`}
     <div class="mut">Placé = dans les 3 premiers. Sur 3 ans. Au trot, un cheval placé ici seulement déferré et ferré aujourd\'hui n\'est pas listé. Information à part : elle ne change pas notre pronostic.</div></details>`;
 }
+// ------------------------------------------------------------------ toutes les réussites jockey / entraîneur / cheval, partant par partant
+function assocBlock(r) {
+  const l = (r.runners || []).filter(d => d.synthese && d.synthese.text).slice().sort((a, b) => (b.assoc_note ?? -1) - (a.assoc_note ?? -1));
+  if (!l.length) return "";
+  const who = r.discipline === "ATTELE" ? "driver" : "jockey";
+  const n = v => v == null ? "—" : String(v).replace(".", ",");
+  const rows = l.map(d => `<div class="pk"><span class="num">${d.num}</span> <b>${esc(d.name)}</b> <span class="mut">note ${n(d.assoc_note)}/10 · notre ${d.rank}ᵉ</span>
+    ${d.synthese.text.split(" · ").filter(s => !s.startsWith("Note ")).map(s => `<div class="mut">${esc(s.replace(/Jockey/g, who === "driver" ? "Driver" : "Jockey").replace(/jockey/g, who))}</div>`).join("")}</div>`).join("");
+  return `<details class="vsbox cmb"><summary>📊 Réussites ${who} · entraîneur · cheval <span class="mut">(tous les partants)</span></summary>${rows}</details>`;
+}
 // ------------------------------------------------------------------ repères cheval × jockey × entraîneur × hippodrome (info seulement : n'entre pas dans le pronostic)
 function comboBlock(r) {
   const c = r.combos;
@@ -543,7 +553,7 @@ async function detailImpl(id) {
       ${oddsState(r)}${zOddsBlock(r)}
       <div class="mut">Sans les cotes. Références : ${esc(r.regle_lignes || "")}.${r.type_obstacle ? " · " + esc(r.type_obstacle.toLowerCase()) : ""}</div>
       ${(r.long_absent || []).length ? `<div class="mut">⚠️ Longue absence (plus de 90 jours), classés normalement : ${r.long_absent.map(x => `n°${x.num} ${esc(x.name)} (${x.days} j)`).join(", ")}</div>` : ""}
-      <div class="mut">Touchez un cheval pour voir sa musique, son entraîneur et ses lignes.</div></div>` + (expertBlock(r, true) ? `<div class="card">${expertBlock(r, true)}</div>` : "") + (trackBlock(r) ? `<div class="card">${trackBlock(r)}</div>` : "") + (oppBlock(r, true) ? `<div class="card">${oppBlock(r, true)}</div>` : "") + (watchBlock(r) ? `<div class="card">${watchBlock(r)}</div>` : "") + (outsiderBlock(r) ? `<div class="card">${outsiderBlock(r)}</div>` : "") + (comboBlock(r) ? `<div class="card">${comboBlock(r)}</div>` : "") +
+      <div class="mut">Touchez un cheval pour voir sa musique, son entraîneur et ses lignes.</div></div>` + (expertBlock(r, true) ? `<div class="card">${expertBlock(r, true)}</div>` : "") + (assocBlock(r) ? `<div class="card">${assocBlock(r)}</div>` : "") + (trackBlock(r) ? `<div class="card">${trackBlock(r)}</div>` : "") + (oppBlock(r, true) ? `<div class="card">${oppBlock(r, true)}</div>` : "") + (watchBlock(r) ? `<div class="card">${watchBlock(r)}</div>` : "") + (outsiderBlock(r) ? `<div class="card">${outsiderBlock(r)}</div>` : "") + (comboBlock(r) ? `<div class="card">${comboBlock(r)}</div>` : "") +
     runners.map(x => `<div class="card runner" data-num="${x.num}" role="button" tabindex="0">
       <div class="row"><span class="num">${x.num}</span><b class="sp">${esc(x.name)}</b> ${shoeMini(x, r.discipline)}
         ${x.role ? `<span class="pill ${x.role}">${x.role}</span>` : ""}
@@ -731,7 +741,7 @@ async function reunionDetail(app, k) {
         ${r.source === "ZETURF" ? '<div class="vsbox warn">Course hors PMU (programme ZEturf) : <b>pronostic indicatif</b> (musique, poids, corde, âge, et lignes quand les chevaux se sont déjà croisés dans nos arrivées recueillies). Historique encore court : « Aucune ligne » signifie ici qu\'on ne les a pas vus ensemble.</div>' : ""}
         ${zOddsBlock(r)}
         ${arrBlock}
-        <div class="vsbox"><b>Notre pronostic${r.source === "ZETURF" ? " (indicatif)" : ""}</b>${pick}</div>${myFavBlock(r)}${refLine}${tops}${expertBlock(r, false)}${trackBlock(r)}${oppBlock(r, false)}${watchBlock(r)}${outsiderBlock(r)}${comboBlock(r)}
+        <div class="vsbox"><b>Notre pronostic${r.source === "ZETURF" ? " (indicatif)" : ""}</b>${pick}</div>${myFavBlock(r)}${refLine}${tops}${expertBlock(r, false)}${assocBlock(r)}${trackBlock(r)}${oppBlock(r, false)}${watchBlock(r)}${outsiderBlock(r)}${comboBlock(r)}
         <details class="vsbox parts" data-parts="${esc(r.race_id)}"${openParts.has(String(r.race_id)) ? " open" : ""}><summary>📋 Les partants <span class="mut">(${all.length}) · nos 5 premiers :</span>${sumNums(all.filter(x => x.rank).sort((a, b) => a.rank - b.rank).slice(0, 5), "pas encore de pronostic")}</summary>
         <table class="partants"><tr><th>N°</th><th>Cheval · jockey · musique</th><th>Conf.</th></tr>
         ${rs.map(x => `<tr class="rrow" data-id="${esc(r.race_id)}" data-num="${x.num}"><td><span class="num">${x.num}</span></td>
