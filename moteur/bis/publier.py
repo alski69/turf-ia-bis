@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import datetime as dt, json, pathlib, sqlite3, sys, urllib.request
 from zoneinfo import ZoneInfo
-from . import affichage, base3ans, moteur, music, regles, reperes, tournoi, shoes
+from . import affichage, base3ans, cotes, moteur, music, regles, reperes, tournoi, shoes
 
 PARIS = ZoneInfo("Europe/Paris")
 
@@ -169,6 +169,8 @@ def publier_jour(conn, reg, jour, out, maintenant=None, base=None):
             page, avant = page_course(conn, rid, types.get(rid), base), int(ouverte)
             if page is None:
                 continue
+            if ouverte:                                # cotes et rubriques à part : seulement avant le départ, après le pronostic
+                cotes.ajouter(conn, page)
             texte = json.dumps(page, ensure_ascii=False)
             at = maintenant.isoformat(timespec="seconds")
             if ouverte:

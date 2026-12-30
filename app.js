@@ -345,18 +345,17 @@ function outsiderBlock(r) {
   const o = r.outsiders;
   if (!o || o.status !== "ok") return "";
   const bl = {"8-25": "cote 8 à 25", "25-50": "cote 25 à 50", "50+": "cote 50 et plus", "sans cote": "sans cote"};
-  const baseOf = c => { const b = (o.base || {})[c.band]; return b && b.n ? `Référence (${bl[c.band]}) : sur ${b.n} chevaux de nos courses réelles, ${pc(b.placed_rate)} ont fini dans les 3 premiers et ${pc(b.win_rate)} ont gagné.` : ""; };
+  const baseOf = () => "";                  // bis : aucun taux mesuré, on n'affiche pas ceux de la principale
   if (!(o.candidates || []).length)
     return `<details class="vsbox out"><summary>💎 Outsiders${sumNums([], "aucun")}</summary><div class="mut">Aucun outsider ne réunit au moins ${o.min_score} signaux sur ${o.max_score} : mieux vaut ne pas en jouer ici.</div></details>`;
   const rows = o.candidates.map(c => {
     const m = c.measured || {};
-    const meas = m.enough ? `<span class="ok">${pc(m.placed_rate)} placés</span> <span class="mut">(mesuré sur ${m.n} cas comparables, entre ${pc(m.lo)} et ${pc(m.hi)} · ${pc(m.win_rate)} gagnent)</span>`
-      : `<span class="mut">échantillon trop petit pour mesurer (${m.n || 0} cas comparables)</span>`;
+    const meas = "";
     return `<div class="pk"><span class="num">${c.num}</span> <b>${esc(c.name)}</b> ${c.odds ? `<span class="cote">${cote(c.odds)}</span>` : '<span class="mut">sans cote</span>'} <span class="pill OUTSIDER">${c.score}/${o.max_score} signaux</span>
       <div>${meas}</div><div class="mut">${baseOf(c)}</div><div class="mut">✔ ${c.signals.map(esc).join(" · ")}</div>${c.bonus.length ? `<div class="mut">➕ ${c.bonus.map(esc).join(" · ")}</div>` : ""}</div>`;
   }).join("");
   return `<details class="vsbox out"><summary>💎 Outsiders <span class="mut">(expérimental · sans plafond de cote)</span>${sumNums(o.candidates, "aucun")}</summary>${rows}
-    <div class="mut">Aucun outsider n'est sûr : ces taux sont ceux réellement observés pour des chevaux comparables, pas une promesse. Plutôt à jouer placé.</div></details>`;
+    <div class="mut">Choisis avec les cotes, à part du pronostic. Rubrique non testée sur la bis : aucune chance de réussite n'est mesurée.</div></details>`;
 }
 // ------------------------------------------------------------------ à surveiller (attelé) : information à part, n'entre pas dans le pronostic
 function watchBlock(r) {
@@ -366,7 +365,7 @@ function watchBlock(r) {
   const rows = c.map(x => `<div class="pk"><span class="num">${x.num}</span> <b>${esc(x.name)}</b> <span class="cote">${cote(x.odds)}</span> <span class="mut">notre ${x.rank}ᵉ</span>
       <div class="mut">✔ ${x.signals.map(esc).join(" · ")}</div></div>`).join("");
   return `<details class="vsbox watch"><summary>👀 À surveiller ${sumNums(c, w.status === "no_odds" ? "en attente des cotes" : "aucun")}</summary>${rows}
-    <div class="mut">Chevaux que nous classons 7ᵉ ou plus loin, mais cotés entre 8 et 25 et avec au moins 3 bons signaux. Dans notre test, ils finissent dans les 3 premiers environ 1 fois sur 4. Information à part : elle ne change pas notre pronostic.</div></details>`;
+    <div class="mut">Chevaux que la bis classe 7ᵉ ou plus loin, mais cotés entre 8 et 25 et avec au moins 3 bons signaux. Non testé sur la bis. Information à part : elle ne change pas le pronostic.</div></details>`;
 }
 // ------------------------------------------------------------------ cheval + jockey sur cet hippodrome (case à part : n'entre pas dans le pronostic)
 function trackBlock(r) {
@@ -578,7 +577,7 @@ async function detailImpl(id) {
       <div class="mut">${esc(r.hippodrome)} · ${dist(r.distance)} · ${LABEL[r.discipline] || ""} · ${esc(r.going || "")} ${r.start_mode && r.start_mode !== "NA" ? "· " + esc(r.start_mode.toLowerCase()) : ""}</div>
       <div class="mut">Départ ${hhmm(r.start_ts)} · Modèle ${esc(r.model && r.model.version)} · ${esc((r.model && r.model.mode) || "")} (GBM ${Math.round(((r.model && r.model.gbm_alpha) || 0) * 100)}%)</div>
       ${oddsState(r)}${zOddsBlock(r)}
-      <div class="mut">Sans les cotes. Références : ${esc(r.regle_lignes || "")}.${r.type_obstacle ? " · " + esc(r.type_obstacle.toLowerCase()) : ""}</div>${(r.ecartes || []).length ? `<div class="mut">🔺 Écartés du pronostic (revenus ferrés) : ${r.ecartes.map(e => e.num + " " + esc(e.name)).join(", ")}</div>` : ""}
+      <div class="mut">Pronostic calculé sans les cotes (affichées pour information). Références : ${esc(r.regle_lignes || "")}.${r.type_obstacle ? " · " + esc(r.type_obstacle.toLowerCase()) : ""}</div>${(r.ecartes || []).length ? `<div class="mut">🔺 Écartés du pronostic (revenus ferrés) : ${r.ecartes.map(e => e.num + " " + esc(e.name)).join(", ")}</div>` : ""}
       ${(r.long_absent || []).length ? `<div class="mut">⚠️ Longue absence (plus de 90 jours), classés normalement : ${r.long_absent.map(x => `n°${x.num} ${esc(x.name)} (${x.days} j)`).join(", ")}</div>` : ""}
       <div class="mut">Touchez un cheval pour voir sa musique, son entraîneur et ses lignes.</div></div>` + (expertBlock(r, true) ? `<div class="card">${expertBlock(r, true)}</div>` : "") + (assocBlock(r) ? `<div class="card">${assocBlock(r)}</div>` : "") + (trackBlock(r) ? `<div class="card">${trackBlock(r)}</div>` : "") + (oppBlock(r, true) ? `<div class="card">${oppBlock(r, true)}</div>` : "") + (watchBlock(r) ? `<div class="card">${watchBlock(r)}</div>` : "") + (outsiderBlock(r) ? `<div class="card">${outsiderBlock(r)}</div>` : "") + (comboBlock(r) ? `<div class="card">${comboBlock(r)}</div>` : "") +
     runners.map(x => `<div class="card runner" data-num="${x.num}" role="button" tabindex="0">

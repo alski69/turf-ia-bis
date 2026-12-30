@@ -1,0 +1,2 @@
+Copie figée des modules de l'application principale (commit 4aca4d9) utilisés UNIQUEMENT pour les rubriques d'information de la bis
+(Opportunités, À surveiller, Outsiders). Le pronostic de la bis (moteur/bis/moteur.py) ne les lit jamais.
