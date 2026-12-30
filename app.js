@@ -406,8 +406,8 @@ function ferrureLine(d, disc) {
     : off ? ["p1", `${today}${avant.length ? " : comme la dernière fois" : ""}`] : ["p0", "ferré"];
   return `<div><span class="pct ${cls}">${txt}</span>${hist}</div>`;
 }
-// trot : déferré à sa dernière course et ferré aujourd'hui -> retiré des cases jockey / entraîneur / cheval (le pronostic ne change pas)
-const referreAujourdhui = d => TROT.includes(d.disc) && d.shoes === "FERRE" && ["D4", "DA", "DP", "DA_PP", "DP_PA"].includes((d.ferrure_avant || [])[0]);
+// trot : déferré ou plaqué à sa dernière course et ferré aujourd'hui -> retiré des cases jockey / entraîneur / cheval (le pronostic ne change pas)
+const referreAujourdhui = d => TROT.includes(d.disc) && d.shoes === "FERRE" && !!(d.ferrure_avant || [])[0] && d.ferrure_avant[0] !== "FERRE";
 function sansReferres(r) {
   const out = new Set((r.runners || []).filter(d => referreAujourdhui({...d, disc: r.discipline})).map(d => d.num));
   if (!out.size) return r;
